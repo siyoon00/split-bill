@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>간편 모임 정산기</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #eff6ff;
+      --success: #059669;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 40px;
+    }
+    .container { max-width: 480px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 6px 24px rgba(17, 24, 39, 0.06);
+      margin-bottom: 16px;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--accent);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; color: #374151; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 16px;
+      outline: none;
+    }
+    input:focus { border-color: var(--primary); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .item-row { display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 8px; margin-bottom: 8px; }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { width: 100%; background: var(--primary); color: #fff; margin-top: 10px; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-sub { background: #f3f4f6; color: #374151; font-size: 13px; padding: 8px 12px; }
+    .btn-del { background: #fee2e2; color: #b91c1c; padding: 0 12px; font-size: 14px; }
+    .result-box {
+      background: var(--accent);
+      border-radius: 14px;
+      padding: 18px;
+      text-align: center;
+      margin-top: 16px;
+    }
+    .result-label { font-size: 13px; color: var(--muted); }
+    .result-amount { font-size: 30px; font-weight: 800; color: var(--primary); margin: 4px 0; }
+    .result-sub { font-size: 13px; color: #374151; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+    .footer-note { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <!-- ★ 실습용: 깃허브에서 아래 문구(버전·제목)를 수정하면 웹사이트가 자동 업데이트됩니다! -->
+      <span class="badge">일상용 실습 v1.0</span>
+      <h1>간편 모임 더치페이 정산기</h1>
+      <p class="subtitle">1차·2차 금액을 넣으면 1인당 정산금과 카톡 공유 문구를 바로 만들어줍니다.</p>
+
+      <label>모임 이름</label>
+      <input id="meetingName" type="text" value="주말 저녁 모임" />
+
+      <div class="row">
+        <div>
+          <label>총 인원 (명)</label>
+          <input id="people" type="number" min="1" value="4" />
+        </div>
+        <div>
+          <label>단위 반올림</label>
+          <input id="roundUnit" type="number" min="1" step="100" value="100" />
+        </div>
+      </div>
+
+      <label>결제 내역</label>
+      <div id="items"></div>
+      <button class="btn btn-sub" type="button" onclick="addItem()">+ 2차 / 카페 항목 추가</button>
+
+      <label>받을 계좌 (선택)</label>
+      <input id="account" type="text" placeholder="예: 카카오뱅크 3333-00-0000000 홍길동" />
+
+      <div class="result-box">
+        <div class="result-label">1인당 정산 금액</div>
+        <div class="result-amount" id="perPerson">0원</div>
+        <div class="result-sub" id="totalSummary">총합 0원 · 4명 기준</div>
+      </div>
+
+      <button class="btn btn-primary" type="button" onclick="copyMessage()">카톡 공유용 정산 문구 복사</button>
+    </div>
+
+    <div class="footer-note">내 폰·브라우저 안에서만 계산되며 입력 정보는 서버에 저장되지 않습니다.</div>
+  </div>
+
+  <div class="toast" id="toast">복사되었습니다!</div>
+
+  <script>
+    const itemsEl = document.getElementById('items');
+
+    function addItem(name = '', price = '') {
+      const div = document.createElement('div');
+      div.className = 'item-row';
+      div.innerHTML = `
+        <input type="text" class="item-name" placeholder="예: 1차 고깃집" value="${name}" />
+        <input type="number" class="item-price" placeholder="금액" min="0" value="${price}" />
+        <button class="btn btn-del" type="button" onclick="this.parentElement.remove(); calc();">삭제</button>
+      `;
+      div.querySelectorAll('input').forEach(el => el.addEventListener('input', calc));
+      itemsEl.appendChild(div);
+      calc();
+    }
+
+    function calc() {
+      const people = Math.max(1, Number(document.getElementById('people').value) || 1);
+      const roundUnit = Math.max(1, Number(document.getElementById('roundUnit').value) || 1);
+      let total = 0;
+      document.querySelectorAll('.item-price').forEach(el => {
+        total += Math.max(0, Number(el.value) || 0);
+      });
+      const rawPer = total / people;
+      const per = Math.ceil(rawPer / roundUnit) * roundUnit;
+
+      document.getElementById('perPerson').textContent = per.toLocaleString('ko-KR') + '원';
+      document.getElementById('totalSummary').textContent =
+        `총합 ${total.toLocaleString('ko-KR')}원 · ${people}명 기준 (${roundUnit}원 단위 올림)`;
+    }
+
+    function copyMessage() {
+      const title = document.getElementById('meetingName').value.trim() || '모임 정산';
+      const people = Math.max(1, Number(document.getElementById('people').value) || 1);
+      const account = document.getElementById('account').value.trim();
+      const perText = document.getElementById('perPerson').textContent;
+
+      let lines = [`[${title} 정산 안내]`, ''];
+      let total = 0;
+      document.querySelectorAll('.item-row').forEach((row, idx) => {
+        const name = row.querySelector('.item-name').value.trim() || `항목 ${idx + 1}`;
+        const price = Math.max(0, Number(row.querySelector('.item-price').value) || 0);
+        if (price > 0) {
+          total += price;
+          lines.push(`- ${name}: ${price.toLocaleString('ko-KR')}원`);
+        }
+      });
+
+      lines.push('');
+      lines.push(`총 합계: ${total.toLocaleString('ko-KR')}원 (${people}명)`);
+      lines.push(`1인당 정산액: ${perText}`);
+      if (account) lines.push(`입금 계좌: ${account}`);
+
+      navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('카톡 공유 문구가 복사되었습니다!'));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    document.getElementById('people').addEventListener('input', calc);
+    document.getElementById('roundUnit').addEventListener('input', calc);
+
+    addItem('1차 식사', 120000);
+    addItem('2차 카페', 24000);
+  </script>
+</body>
+</html>
